@@ -1,65 +1,108 @@
 # FilingLens
 
-**Week 1 of the AI Engineering Bootcamp (Nov 2–8, 2026)**
+**Source-grounded SEC filing research workspace**
 
-A source-grounded financial research tool built on public SEC EDGAR data. The first vertical slice retrieves XBRL company facts and displays reported revenue observations with filing provenance. Later milestones add period normalization, evaluation, document retrieval, and cited questions.
+FilingLens pulls public company facts and SEC filing documents, indexes filing passages locally, and helps you find evidence with direct links back to the original filing. It includes a Streamlit research site and a transparent keyword retrieval baseline. It does not require a paid API.
 
-## Day 1: retrieve financial facts
+## What is included
 
-Requirements: Python 3.11+, internet connection for the first fetch; no paid APIs.
+- **Company facts:** retrieves SEC XBRL company facts and shows annual 10-K revenue observations with filing provenance.
+- **Full filing text:** discovers recent 10-K and 10-Q submissions and downloads each filing's primary document.
+- **Local search index:** extracts readable HTML text, splits it into overlapping passages, and stores metadata and passages in SQLite.
+- **Evidence search:** ranks passages with BM25 and displays excerpts, filing dates, accession numbers, and SEC source links.
+- **Retrieval evaluation:** provides a small expected-term recall and source-link coverage report.
+- **Research CLI:** keeps the existing command-line workflow for financial observations and year-over-year comparisons.
+
+The question-answer screen currently returns the best matching source passages as an **extractive, grounded response**. It does not call a generative language model or create claims that are not present in those passages. This keeps the baseline free, inspectable, and usable without a model key.
+
+## Run locally
+
+Requirements: Python 3.11 or newer and internet access for SEC downloads.
+
+### macOS or Linux
 
 ```bash
-python -m venv .venv
-# macOS/Linux: source .venv/bin/activate
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-python -m pip install -e '.[dev]'
-# Identify yourself to SEC by setting an actual contact email (do not commit it):
-# macOS/Linux: export SEC_USER_AGENT='FilingLens research contact@example.com'
-# PowerShell: $env:SEC_USER_AGENT='FilingLens research contact@example.com'
-python -m filinglens.cli --cik 0000320193 --limit 5
-pytest -q
+git clone https://github.com/AdityaKanthManne/filinglens.git
+cd filinglens
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e '.[web,dev]'
+export SEC_USER_AGENT='FilingLens Aditya Manne your-real-email@domain.com'
+streamlit run app.py
 ```
 
-An honest, descriptive User-Agent with real contact information is required; placeholder addresses will be rejected by the CLI. Requests are cached locally under `.cache/` and throttled. Cache files and credentials are not committed.
+### Windows PowerShell
 
-## Scope and limitations
+```powershell
+git clone https://github.com/AdityaKanthManne/filinglens.git
+cd filinglens
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e '.[web,dev]'
+$env:SEC_USER_AGENT='FilingLens Aditya Manne your-real-email@domain.com'
+streamlit run app.py
+```
 
-- Current Day 1 output is **raw reporting observations**, not normalized quarters, growth rates, a finished RAG system, or investment advice.
-- Revenue XBRL tags vary by filer; `RevenueFromContractWithCustomerExcludingAssessedTax` and `Revenues` are initial candidates and **must not be silently mixed**.
-- Multiple filing records can refer to the same accounting period; do not sum them or treat them as independent quarters.
-- The SEC XBRL APIs cover standardized entity-wide concepts, not every disclosure or custom tag.
+Replace the example email with a real contact email you control. SEC requests require a descriptive User-Agent. Do not commit your contact setting or other secrets. The app also reads `SEC_USER_AGENT` from Streamlit secrets.
 
-## Roadmap
+## Use the site
 
-| Day | Build | Exit criterion |
-|---|---|---|
-| 1 | SEC ingestion + cache + basic provenance | CLI fetch and offline tests work |
-| 2 | Normalize concepts and annual/quarterly periods | Tested handling of duplicates and durations |
-| 3 | SQLite schema and five-company ingestion | Reproducible local dataset |
-| 4 | Filing text acquisition, chunking and search | Retrieval returns source locations |
-| 5 | Answer synthesis and evaluation | 30 labelled questions and citation checks |
-| 6 | Streamlit UI + API/error handling | End-to-end demonstration |
-| 7 | Test, document, profile and release | Reproducible local release |
+1. Enter the company's 10-digit CIK in the sidebar. Apple is prefilled as `0000320193`.
+2. Select **Company overview → Load company financials** for reported annual revenue observations.
+3. Select **Ask the filings → Index recent 10-K and 10-Q filings**. The first run downloads the primary documents; later runs reuse indexed accession numbers.
+4. Ask a question and choose **Find evidence**. Review each excerpt and open its linked SEC source.
+5. Use **Indexed sources** to inspect what is stored locally. **How it works** includes the retrieval smoke check.
 
-## Data source
+The local cache lives under `.cache/` and is excluded from Git. Indexing multiple filings can take a few minutes because requests are made sequentially and paced.
 
-Official SEC EDGAR XBRL Company Facts API: https://www.sec.gov/search-filings/edgar-application-programming-interfaces
+## Deploy the website
 
-SEC data is public. Respect SEC fair-access guidelines and identify your application in the User-Agent.
+The Streamlit interface is `app.py`. To host it with Streamlit Community Cloud:
 
-## Current end-to-end annual financial research command
+1. Sign in to Streamlit Community Cloud and create an app from this repository's `main` branch.
+2. Set the app entry point to `app.py`.
+3. In the app's settings, add a secret such as:
+
+```toml
+SEC_USER_AGENT = "FilingLens Aditya Manne your-real-email@domain.com"
+```
+
+4. Deploy the app.
+
+The hosting service must be able to reach `data.sec.gov` and `www.sec.gov`. The SQLite index is local to the app instance; hosted filesystems can reset, so treat the cloud index as a temporary research cache. For durable multi-user use, move the database to managed storage before relying on it.
+
+## Command line
 
 ```bash
-export SEC_USER_AGENT="FilingLens actual-contact@yourdomain.com"
+# Raw observations for Apple (default CIK)
+python -m filinglens.cli --cik 0000320193 --limit 5
+
+# Annual 10-K revenue observations and consecutive-period comparisons
 python -m filinglens.research --cik 0000320193
 ```
 
-The command uses live SEC Company Facts unless a valid cache exists, selects annual-duration observations reported on 10-Ks, computes only consecutive-period growth, and preserves accession numbers. It is a **numerical research baseline**. It does not yet ingest full narrative documents, provide hybrid retrieval/RAG, expose a deployed frontend, or demonstrate benchmarked analyst-time savings. Fiscal-period and restatement logic require additional validation before investment use.
+The SEC contact setting must be present before a live cache miss:
 
-Run tests with `pytest -q`. Tests use fixtures and do not query the SEC.
+```bash
+export SEC_USER_AGENT='FilingLens Aditya Manne your-real-email@domain.com'
+```
 
-## Quant research extension (experimental)
+## Design and data limitations
 
-`filinglens.event_study` exposes `abnormal_returns(asset_returns, benchmark_returns)` and `event_summary(...)` for market-adjusted event-window returns and a descriptive t statistic. Run `pytest -q tests/test_event_study.py`. **Not yet connected to historical price ingestion or SEC filing-event alignment.** Event selection, timing, overlapping windows, transaction costs and out-of-sample testing remain requirements before drawing alpha conclusions.
+- SEC data is public, but access must follow the SEC's fair-access guidance. The client sends a descriptive User-Agent and spaces requests.
+- XBRL revenue concepts vary across companies. FilingLens does not silently combine different concepts.
+- Annual revenue selection is a transparent baseline, not a general restatement-resolution system. Fiscal year and accounting comparability still need review.
+- The filing text converter is intentionally lightweight. Complex tables and inline XBRL can lose layout when converted to plain text.
+- BM25 is keyword retrieval. It can miss paraphrases and does not establish that retrieved evidence fully answers a question.
+- The evaluation is a retrieval smoke check, not a validated financial QA benchmark. Build a labeled, reviewed evaluation set before using scores as product claims.
+- This tool supports research and is not investment advice.
 
-**Planned next:** point-in-time filing/price joins, transparent event-window selection, bootstrap confidence intervals, transaction-cost sensitivity, walk-forward signal backtests, and RAG grounding evaluations.
+## Data source
+
+Official SEC EDGAR APIs: [SEC filing data and APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces).
+
+## Experimental quant extension
+
+`filinglens.event_study` contains market-adjusted abnormal-return calculations. It is not connected to price ingestion or filing-event alignment and does not demonstrate predictive alpha. Point-in-time data joins, event-window policy, costs, and out-of-sample evaluation remain future work.
