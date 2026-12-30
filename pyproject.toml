@@ -4,13 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "filinglens"
-version = "0.1.0"
-description = "Source-grounded SEC EDGAR financial fact research"
+version = "0.2.0"
+description = "Source-grounded SEC filing research and evidence retrieval"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
+web = ["streamlit>=1.39"]
 dev = ["pytest>=8"]
+
+[project.scripts]
+filinglens = "filinglens.cli:main"
+filinglens-research = "filinglens.research:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
